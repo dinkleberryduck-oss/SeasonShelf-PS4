@@ -18,7 +18,7 @@ jobs:
       - name: Install PacBrew pacman & build tools
         run: |
           sudo apt-get update
-          sudo apt-get install -y pacman-package-manager wget cmake git build-essential pkg-config
+          sudo apt-get install -y pacman-package-manager wget cmake git build-essential pkg-config unzip
           sudo tee -a /etc/pacman.conf > /dev/null << 'EOF'
           [pacbrew]
           SigLevel = Optional TrustAll
@@ -34,24 +34,34 @@ jobs:
       - name: Configure & Build PS4 PKG
         shell: bash
         run: |
-          if [ -f "SeasonShelf-PS4/CMakeLists.txt" ]; then
-            SRC_DIR="$PWD/SeasonShelf-PS4"
-          else
-            SRC_DIR="$PWD"
+          if [ -z "$(find . -maxdepth 3 -name CMakeLists.txt)" ]; then
+            for z in *.zip; do
+              [ -f "$z" ] && unzip -o "$z"
+            done
           fi
+
+          CMAKE_FILE=$(find . -maxdepth 4 -name "CMakeLists.txt" | head -n 1)
+          if [ -z "$CMAKE_FILE" ]; then
+            echo "ERROR: CMakeLists.txt not found! Files in repo:"
+            ls -la
+            exit 1
+          fi
+
+          SRC_DIR="$(cd "$(dirname "$CMAKE_FILE")" && pwd)"
+          echo "Building from: $SRC_DIR"
           source /opt/pacbrew/ps4/openorbis/ps4vars.sh
           mkdir -p "$SRC_DIR/build" && cd "$SRC_DIR/build"
-          openorbis-cmake -G "Unix Makefiles" -DPLATFORM_PS4=ON -DCMAKE_BUILD_TYPE=Release ..
+          openorbis-cmake -DPLATFORM_PS4=ON -DCMAKE_BUILD_TYPE=Release "$SRC_DIR"
           make -j$(nproc)
           make SeasonShelf_pkg
 
       - name: Collect PKG artifact
         run: |
           mkdir -p dist
-          PKG_FILE=$(find . -maxdepth 4 -name "*.pkg" | head -n 1)
+          PKG_FILE=$(find . -maxdepth 5 -name "*.pkg" | head -n 1)
           if [ -z "$PKG_FILE" ]; then
             echo "ERROR: No .pkg file was generated!"
-            find . -maxdepth 3
+            find . -maxdepth 4
             exit 1
           fi
           cp "$PKG_FILE" dist/SeasonShelf-PS4.pkg
